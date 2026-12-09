@@ -152,9 +152,6 @@ function App() {
   return (
     <div className="auth-page">
       <header className="portal-header">
-        <div className="portal-top-strip">
-          TAMIL NADU PUBLIC SERVICE COMMISSION EXAM PREPARATION
-        </div>
 
         <div className="portal-header-inner">
           <div className="portal-brand">
@@ -387,13 +384,7 @@ function App() {
             </div>
           </div>
 
-          <div className="portal-notice">
-            <strong>Important Notice</strong>
-            <p>
-              This is an independent examination preparation portal and is
-              not an official Tamil Nadu Public Service Commission website.
-            </p>
-          </div>
+  
         </section>
       </main>
 
