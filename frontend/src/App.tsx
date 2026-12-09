@@ -10,12 +10,17 @@ import {
   EyeOff,
   ArrowRight,
   ShieldCheck,
+  ExternalLink,
+  ClipboardList,
 } from "lucide-react";
 import "./App.css";
 import ChatDashboard from "./ChatDashboard";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || "https://connect-x-faci.onrender.com";
+
+const TNPSC_OTR_URL =
+  "https://apply.tnpscexams.in/otr?app_id=UElZMDAwMDAwMQ==";
 
 type User = {
   id: number;
@@ -180,11 +185,36 @@ function App() {
             <div className="intro-icon">
               <BookOpen size={25} />
             </div>
+
             <h1>Welcome to TNPSC Exam Portal</h1>
+
             <p>
               Your preparation journey for Tamil Nadu government examinations
               starts here.
             </p>
+
+            {/* Official TNPSC One Time Registration button */}
+            <a
+              href={TNPSC_OTR_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tnpsc-otr-button"
+            >
+              <span className="otr-button-icon">
+                <ClipboardList size={21} />
+              </span>
+
+              <span className="otr-button-content">
+                <strong>Accept the Guidelines in the portal</strong>
+                
+              </span>
+
+              <ExternalLink
+                className="otr-external-icon"
+                size={19}
+              />
+            </a>
+
             <div className="intro-accent">
               <span />
               <span />
