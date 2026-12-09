@@ -599,3 +599,116 @@ button {
     padding-right: 14px;
   }
 }
+
+/* TNPSC One Time Registration button */
+
+.tnpsc-otr-button {
+  width: min(390px, 100%);
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 21px auto 0;
+  padding: 12px 16px;
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  text-decoration: none;
+  color: #ffffff;
+  background: linear-gradient(110deg, #247344 0%, #185e3b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 13px;
+  box-shadow: 0 5px 15px rgba(32, 105, 62, 0.18);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease;
+}
+
+.tnpsc-otr-button::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 100%;
+  background: #f2c94c;
+}
+
+.tnpsc-otr-button:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(110deg, #1d653b 0%, #124d30 100%);
+  box-shadow: 0 8px 21px rgba(32, 105, 62, 0.25);
+}
+
+.tnpsc-otr-button:focus-visible {
+  outline: 3px solid #f2c94c;
+  outline-offset: 3px;
+}
+
+.otr-button-icon {
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #173b83;
+  background: #f5d66c;
+  border-radius: 11px;
+}
+
+.otr-button-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.otr-button-content strong {
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.otr-button-content small {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.otr-external-icon {
+  flex: 0 0 auto;
+  color: #f5d66c;
+  transition: transform 0.2s ease;
+}
+
+.tnpsc-otr-button:hover .otr-external-icon {
+  transform: translate(2px, -2px);
+}
+
+@media (max-width: 600px) {
+  .tnpsc-otr-button {
+    width: min(360px, 100%);
+    min-height: 66px;
+    gap: 11px;
+    padding: 10px 13px;
+    margin-top: 17px;
+  }
+
+  .otr-button-icon {
+    width: 39px;
+    height: 39px;
+    flex-basis: 39px;
+  }
+
+  .otr-button-content strong {
+    font-size: 12px;
+  }
+
+  .otr-button-content small {
+    font-size: 9px;
+  }
+}
