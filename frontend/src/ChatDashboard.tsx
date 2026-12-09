@@ -5,7 +5,7 @@ import {
   MessageCircle, Search, Send, LogOut, ArrowLeft,
   Wifi, WifiOff, Circle, RefreshCw, Reply, X,
   Pencil, Trash2, Pin, Check, ChevronUp, ChevronDown,
-  Phone, Video, PhoneOff, Mic, MicOff, Camera, CameraOff
+  Phone, Video, PhoneOff, Mic, MicOff, Camera, CameraOff, MoreVertical
 } from "lucide-react";
 import "./ChatDashboard.css";
 
@@ -185,6 +185,7 @@ function ChatDashboard({
 
   // WebRTC call state is kept separate from chat history and IndexedDB.
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
+  const [openMessageMenuId, setOpenMessageMenuId] = useState<string | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [microphoneMuted, setMicrophoneMuted] = useState(false);
@@ -1582,8 +1583,12 @@ function ChatDashboard({
                 <ArrowLeft size={21} />
               </button>
 
-              <div className="avatar">
-                {selected.full_name.charAt(0).toUpperCase()}
+              <div className="avatar conversation-avatar">
+                {selected.profile_picture_url ? (
+                  <img src={selected.profile_picture_url} alt="" />
+                ) : (
+                  selected.full_name.charAt(0).toUpperCase()
+                )}
               </div>
 
               <div className="conversation-user">
@@ -1818,61 +1823,59 @@ function ChatDashboard({
 
                       {!message.is_deleted &&
                         editingMessageId !== message.message_id && (
-                          <div className="message-action-row">
+                          <div className="message-menu-wrap">
                             <button
                               type="button"
-                              onClick={() => {
-                                setReplyingTo(message);
-                                document.querySelector<HTMLInputElement>(
-                                  ".message-composer input"
-                                )?.focus();
-                              }}
-                              title="Reply"
+                              className="message-menu-trigger"
+                              aria-label="Message options"
+                              aria-haspopup="menu"
+                              aria-expanded={openMessageMenuId === message.message_id}
+                              title="Message options"
+                              onClick={() => setOpenMessageMenuId(current => current === message.message_id ? null : message.message_id)}
                             >
-                              <Reply size={14} /> Reply
+                              <MoreVertical size={17} />
                             </button>
 
-                            {["❤️", "😂", "👍", "😮", "😢", "🔥"].map(emoji => (
-                              <button
-                                type="button"
-                                key={emoji}
-                                className="quick-reaction"
-                                onClick={() =>
-                                  void toggleReaction(message, emoji)
-                                }
-                                title={`React ${emoji}`}
-                              >
-                                {emoji}
-                              </button>
-                            ))}
-
-                            <button
-                              type="button"
-                              onClick={() => void togglePin(message)}
-                              title={message.pinned ? "Unpin message" : "Pin message"}
-                              className={message.pinned ? "action-active" : ""}
-                            >
-                              <Pin size={14} />
-                            </button>
-
-                            {mine && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => startEditingMessage(message)}
-                                  title="Edit message"
-                                >
-                                  <Pencil size={14} />
+                            {openMessageMenuId === message.message_id && (
+                              <div className="message-options-menu" role="menu">
+                                <button type="button" role="menuitem" onClick={() => {
+                                  setReplyingTo(message);
+                                  setOpenMessageMenuId(null);
+                                  document.querySelector<HTMLInputElement>(".message-composer input")?.focus();
+                                }}>
+                                  <Reply size={15} /> Reply
                                 </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => void deleteMessage(message)}
-                                  title="Delete message"
-                                >
-                                  <Trash2 size={14} />
+                                <div className="message-menu-reactions" aria-label="Quick reactions">
+                                  {["❤️", "😂", "👍", "😮", "😢", "🔥"].map(emoji => (
+                                    <button type="button" key={emoji} title={`React ${emoji}`} onClick={() => {
+                                      void toggleReaction(message, emoji);
+                                      setOpenMessageMenuId(null);
+                                    }}>{emoji}</button>
+                                  ))}
+                                </div>
+                                <button type="button" role="menuitem" onClick={() => {
+                                  void togglePin(message);
+                                  setOpenMessageMenuId(null);
+                                }}>
+                                  <Pin size={15} /> {message.pinned ? "Unpin message" : "Pin message"}
                                 </button>
-                              </>
+                                {mine && (
+                                  <>
+                                    <button type="button" role="menuitem" onClick={() => {
+                                      startEditingMessage(message);
+                                      setOpenMessageMenuId(null);
+                                    }}>
+                                      <Pencil size={15} /> Edit message
+                                    </button>
+                                    <button type="button" role="menuitem" className="message-menu-delete" onClick={() => {
+                                      setOpenMessageMenuId(null);
+                                      void deleteMessage(message);
+                                    }}>
+                                      <Trash2 size={15} /> Delete message
+                                    </button>
+                                  </>
+                                )}
+                              </div>
                             )}
                           </div>
                         )}
