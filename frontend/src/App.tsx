@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import axios from "axios";
 import {
-  MessageCircle,
+  BookOpen,
   LockKeyhole,
   UserRound,
   AtSign,
@@ -33,9 +33,7 @@ function App() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"error" | "success">(
-    "error"
-  );
+  const [messageType, setMessageType] = useState<"error" | "success">("error");
   const [user, setUser] = useState<User | null>(null);
 
   const changeMode = (nextMode: "login" | "register") => {
@@ -154,21 +152,25 @@ function App() {
   return (
     <div className="auth-page">
       <header className="portal-header">
+        <div className="portal-top-strip">
+          TAMIL NADU PUBLIC SERVICE COMMISSION EXAM PREPARATION
+        </div>
+
         <div className="portal-header-inner">
           <div className="portal-brand">
             <div className="portal-logo">
-              <MessageCircle size={25} strokeWidth={2} />
+              <BookOpen size={27} strokeWidth={2} />
             </div>
 
             <div className="portal-brand-text">
-              <h1>ConnectX</h1>
-              <p>Personal Communication Portal</p>
+              <h1>TNPSC EXAM PORTAL</h1>
+              <p>Examination Preparation and Learning Portal</p>
             </div>
           </div>
 
           <div className="portal-header-right">
             <ShieldCheck size={17} />
-            <span>Secure Access</span>
+            <span>Secure Student Login</span>
           </div>
         </div>
       </header>
@@ -177,28 +179,36 @@ function App() {
         <div className="portal-breadcrumb">
           <span>Home</span>
           <span className="breadcrumb-divider">/</span>
-          <strong>{mode === "login" ? "User Login" : "User Registration"}</strong>
+          <strong>
+            {mode === "login" ? "Candidate Login" : "Candidate Registration"}
+          </strong>
         </div>
 
         <section className="portal-content">
           <div className="portal-intro">
-            <h2>Welcome to ConnectX</h2>
+            <h2>Welcome to TNPSC Exam Portal</h2>
             <p>
-              A simple and secure platform to connect and communicate with
-              people.
+              Your preparation journey for Tamil Nadu government examinations
+              starts here.
             </p>
           </div>
 
           <div className="auth-card">
             <div className="card-heading">
+              <div className="heading-icon">
+                <BookOpen size={21} />
+              </div>
+
               <div>
                 <h2>
-                  {mode === "login" ? "User Login" : "New User Registration"}
+                  {mode === "login"
+                    ? "Candidate Login"
+                    : "New Candidate Registration"}
                 </h2>
                 <p>
                   {mode === "login"
-                    ? "Enter your credentials to access your account."
-                    : "Fill in the details below to create your account."}
+                    ? "Login using your registered account credentials."
+                    : "Enter your details to create a candidate account."}
                 </p>
               </div>
             </div>
@@ -211,7 +221,7 @@ function App() {
                 className={mode === "login" ? "active" : ""}
                 onClick={() => changeMode("login")}
               >
-                Login
+                Candidate Login
               </button>
 
               <button
@@ -221,14 +231,14 @@ function App() {
                 className={mode === "register" ? "active" : ""}
                 onClick={() => changeMode("register")}
               >
-                Register
+                New Registration
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="auth-form">
               {mode === "register" && (
                 <div className="field-group">
-                  <label htmlFor="fullName">Full Name</label>
+                  <label htmlFor="fullName">Candidate Full Name</label>
                   <div className="input-wrap">
                     <UserRound size={18} />
                     <input
@@ -251,7 +261,7 @@ function App() {
                   <input
                     id="username"
                     type="text"
-                    placeholder="Enter your username"
+                    placeholder="Enter your registered username"
                     value={username}
                     onChange={(event) => setUsername(event.target.value)}
                     autoComplete="username"
@@ -331,10 +341,7 @@ function App() {
               )}
 
               {message && (
-                <div
-                  className={`message-box ${messageType}`}
-                  role="alert"
-                >
+                <div className={`message-box ${messageType}`} role="alert">
                   {message}
                 </div>
               )}
@@ -348,8 +355,8 @@ function App() {
                   {loading
                     ? "Please wait..."
                     : mode === "login"
-                      ? "Sign In"
-                      : "Create Account"}
+                      ? "Login to Portal"
+                      : "Create Candidate Account"}
                 </span>
 
                 {!loading && <ArrowRight size={18} />}
@@ -359,7 +366,7 @@ function App() {
             <div className="switch-text">
               {mode === "login" ? (
                 <>
-                  Don't have an account?{" "}
+                  New candidate?{" "}
                   <button type="button" onClick={() => changeMode("register")}>
                     Register here
                   </button>
@@ -379,12 +386,20 @@ function App() {
               <span>Your account information is handled securely.</span>
             </div>
           </div>
+
+          <div className="portal-notice">
+            <strong>Important Notice</strong>
+            <p>
+              This is an independent examination preparation portal and is
+              not an official Tamil Nadu Public Service Commission website.
+            </p>
+          </div>
         </section>
       </main>
 
       <footer className="portal-footer">
-        <p>© {new Date().getFullYear()} ConnectX. All rights reserved.</p>
-        <span>Personal Communication Portal</span>
+        <p>© {new Date().getFullYear()} TNPSC Exam Portal</p>
+        <span>Examination Preparation and Learning Portal</span>
       </footer>
     </div>
   );
