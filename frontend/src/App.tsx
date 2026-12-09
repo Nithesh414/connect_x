@@ -50,8 +50,7 @@ function App() {
     setMessage("");
 
     if (mode === "register") {
-      // Frontend-only rule: username must contain the "+" symbol.
-      // Silently stop registration if the symbol is missing.
+      // Silently prevent registration when username does not contain "+".
       if (!username.trim().includes("+")) {
         return;
       }
@@ -107,7 +106,6 @@ function App() {
         );
 
         const token = loginResponse.data.access_token;
-
         localStorage.setItem("connectx_token", token);
 
         const profileResponse = await axios.get(
@@ -159,22 +157,13 @@ function App() {
     <div className="auth-page">
       <header className="portal-header">
         <div className="portal-header-inner">
-          <div className="portal-brand">
-            <div className="portal-logo">
-              <BookOpen size={27} strokeWidth={2} />
-            </div>
-
-            <div className="portal-brand-text">
-              <h1>TNPSC EXAM PORTAL</h1>
-              <p>Examination Preparation and Learning Portal</p>
-            </div>
-          </div>
-
-          <div className="portal-header-right">
-            <ShieldCheck size={17} />
-            <span>Secure Student Login</span>
-          </div>
+          <img
+            className="tnpsc-banner"
+            src="/tnpsc-header.jpeg"
+            alt="Tamil Nadu Public Service Commission"
+          />
         </div>
+        <div className="header-accent" />
       </header>
 
       <main className="auth-main">
@@ -188,20 +177,34 @@ function App() {
 
         <section className="portal-content">
           <div className="portal-intro">
-            <h2>Welcome to TNPSC Exam Portal</h2>
+            <div className="intro-icon">
+              <BookOpen size={25} />
+            </div>
+            <h1>Welcome to TNPSC Exam Portal</h1>
             <p>
               Your preparation journey for Tamil Nadu government examinations
               starts here.
             </p>
+            <div className="intro-accent">
+              <span />
+              <span />
+              <span />
+            </div>
           </div>
 
           <div className="auth-card">
+            <div className="card-top-accent" />
+
             <div className="card-heading">
               <div className="heading-icon">
-                <BookOpen size={21} />
+                {mode === "login" ? (
+                  <LockKeyhole size={23} />
+                ) : (
+                  <UserRound size={23} />
+                )}
               </div>
 
-              <div>
+              <div className="card-heading-text">
                 <h2>
                   {mode === "login"
                     ? "Candidate Login"
@@ -386,7 +389,7 @@ function App() {
             </div>
 
             <div className="form-security">
-              <ShieldCheck size={16} />
+              <ShieldCheck size={17} />
               <span>Your account information is handled securely.</span>
             </div>
           </div>
@@ -394,6 +397,7 @@ function App() {
       </main>
 
       <footer className="portal-footer">
+        <div className="footer-accent" />
         <p>© {new Date().getFullYear()} TNPSC Exam Portal</p>
         <span>Examination Preparation and Learning Portal</span>
       </footer>
