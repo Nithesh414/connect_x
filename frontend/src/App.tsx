@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+
+import { useState } from "react";
 import type { FormEvent } from "react";
 import axios from "axios";
 import {
@@ -15,7 +16,7 @@ import "./App.css";
 import ChatDashboard from "./ChatDashboard";
 
 const API = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:8000",
 });
 
 type User = {
@@ -49,6 +50,8 @@ function App() {
     resetMessages();
     setPassword("");
     setConfirmPassword("");
+    setShowPassword(false);
+    setShowConfirmPassword(false);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -84,7 +87,7 @@ function App() {
         await API.post("/api/auth/register", {
           full_name: fullName.trim(),
           username: username.trim(),
-          password
+          password,
         });
 
         setSuccess("Your account has been created. Please sign in.");
@@ -95,15 +98,15 @@ function App() {
       } else {
         const response = await API.post("/api/auth/login", {
           username: username.trim(),
-          password
+          password,
         });
 
         const token: string = response.data.access_token;
 
         const meResponse = await API.get("/api/auth/me", {
           headers: {
-            Authorization: `Bearer ${token}`
-          }
+            Authorization: `Bearer ${token}`,
+          },
         });
 
         localStorage.setItem("connectx_token", token);
@@ -117,9 +120,15 @@ function App() {
         if (typeof detail === "string") {
           setError(detail);
         } else if (Array.isArray(detail)) {
-          setError(detail.map((item: { msg?: string }) => item.msg || "Invalid input").join(", "));
+          setError(
+            detail
+              .map((item: { msg?: string }) => item.msg || "Invalid input")
+              .join(", ")
+          );
         } else {
-          setError("Unable to connect. Check that the ConnectX backend is running.");
+          setError(
+            "Unable to connect. Check that the ConnectX backend is running."
+          );
         }
       } else {
         setError("Something went wrong. Please try again.");
@@ -138,85 +147,102 @@ function App() {
     setMode("login");
   };
 
-  if (user) return <ChatDashboard user={user} onLogout={logout} />;
+  if (user) {
+    return <ChatDashboard user={user} onLogout={logout} />;
+  }
 
   return (
     <main className="auth-page">
-      <section className="visual-panel">
-        <div className="visual-content">
-          <a className="brand brand-light" href="/">
-            <span className="brand-icon"><MessageCircle size={24} /></span>
-            <span>Connect<span className="brand-accent">X</span></span>
-          </a>
-
-          <div className="visual-message">
-            <div className="visual-pill">
-              <span className="online-dot" />
-              YOUR SPACE TO CONNECT
-            </div>
-            <h1>Conversations<br />that bring us<br /><span>closer.</span></h1>
-            <p>
-              A simpler way to stay connected with the people
-              who matter. Just you, your people and meaningful conversations.
-            </p>
+      <header className="portal-header">
+        <div className="portal-brand">
+          <div className="portal-logo">
+            <MessageCircle size={25} strokeWidth={2.2} />
           </div>
 
-          <div className="visual-footer">
-            <ShieldCheck size={18} />
-            <span>Private conversations. Secure accounts.</span>
+          <div className="portal-brand-text">
+            <h1>
+              Connect<span>X</span>
+            </h1>
+            <p>Personal Communication Portal</p>
           </div>
         </div>
-        <div className="decor-circle circle-one" />
-        <div className="decor-circle circle-two" />
-      </section>
 
-      <section className="form-panel">
-        <div className="form-container">
-          <div className="mobile-brand">
-            <span className="brand-icon"><MessageCircle size={22} /></span>
-            <span>Connect<span className="brand-accent">X</span></span>
+        <div className="portal-header-status">
+          <ShieldCheck size={17} />
+          <span>Secure access</span>
+        </div>
+      </header>
+
+      <section className="auth-main">
+        <div className="portal-intro">
+          <p className="portal-overline">WELCOME TO CONNECTX</p>
+          <h2>Your conversations, all in one place.</h2>
+          <p>
+            Sign in to continue chatting or create an account to get started
+            with ConnectX.
+          </p>
+        </div>
+
+        <section className="auth-card">
+          <div className="card-heading">
+            <div className="card-heading-icon">
+              <LockKeyhole size={22} />
+            </div>
+
+            <div>
+              <h2>
+                {mode === "login" ? "Account Sign In" : "New Account Registration"}
+              </h2>
+              <p>
+                {mode === "login"
+                  ? "Enter your registered details below."
+                  : "Complete the details below to create your account."}
+              </p>
+            </div>
           </div>
 
-          <div className="form-heading">
-            <p className="eyebrow">
-              {mode === "login" ? "WELCOME BACK" : "GET STARTED"}
-            </p>
-            <h2>
-              {mode === "login" ? "Sign in to ConnectX" : "Create your account"}
-            </h2>
-            <p>
-              {mode === "login"
-                ? "Enter your details to continue your conversations."
-                : "Join ConnectX and start connecting with your people."}
-            </p>
-          </div>
-
-          <div className="mode-switch">
+          <div className="mode-switch" role="tablist" aria-label="Account options">
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === "login"}
               className={mode === "login" ? "mode-active" : ""}
               onClick={() => switchMode("login")}
             >
               Sign in
             </button>
+
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === "register"}
               className={mode === "register" ? "mode-active" : ""}
               onClick={() => switchMode("register")}
             >
-              Create account
+              Register
             </button>
           </div>
 
-          {error && <div className="message-box error-box">{error}</div>}
-          {success && <div className="message-box success-box">{success}</div>}
+          {error && (
+            <div className="message-box error-box" role="alert">
+              {error}
+            </div>
+          )}
+
+          {success && (
+            <div className="message-box success-box" role="status">
+              {success}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             {mode === "register" && (
               <div className="field-group">
-                <label htmlFor="fullName">Full name</label>
+                <label htmlFor="fullName">Full Name</label>
+
                 <div className="input-wrap">
-                  <UserRound size={19} />
+                  <UserRound size={18} aria-hidden="true" />
+
                   <input
                     id="fullName"
                     type="text"
@@ -233,8 +259,10 @@ function App() {
 
             <div className="field-group">
               <label htmlFor="username">Username</label>
+
               <div className="input-wrap">
-                <AtSign size={19} />
+                <AtSign size={18} aria-hidden="true" />
+
                 <input
                   id="username"
                   type="text"
@@ -250,33 +278,44 @@ function App() {
 
             <div className="field-group">
               <label htmlFor="password">Password</label>
+
               <div className="input-wrap">
-                <LockKeyhole size={19} />
+                <LockKeyhole size={18} aria-hidden="true" />
+
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
                   required
                 />
+
                 <button
                   type="button"
                   className="visibility-button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
+
+              {mode === "register" && (
+                <p className="field-hint">Password must contain at least 8 characters.</p>
+              )}
             </div>
 
             {mode === "register" && (
               <div className="field-group">
-                <label htmlFor="confirmPassword">Confirm password</label>
+                <label htmlFor="confirmPassword">Confirm Password</label>
+
                 <div className="input-wrap">
-                  <LockKeyhole size={19} />
+                  <LockKeyhole size={18} aria-hidden="true" />
+
                   <input
                     id="confirmPassword"
                     type={showConfirmPassword ? "text" : "password"}
@@ -286,52 +325,72 @@ function App() {
                     autoComplete="new-password"
                     required
                   />
+
                   <button
                     type="button"
                     className="visibility-button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                    onClick={() =>
+                      setShowConfirmPassword(!showConfirmPassword)
+                    }
+                    aria-label={
+                      showConfirmPassword ? "Hide password" : "Show password"
+                    }
                   >
-                    {showConfirmPassword
-                      ? <EyeOff size={19} />
-                      : <Eye size={19} />}
+                    {showConfirmPassword ? (
+                      <EyeOff size={18} />
+                    ) : (
+                      <Eye size={18} />
+                    )}
                   </button>
                 </div>
               </div>
             )}
 
-            <button className="submit-button" type="submit" disabled={loading}>
+            <button
+              className="submit-button"
+              type="submit"
+              disabled={loading}
+            >
               <span>
                 {loading
                   ? "Please wait..."
                   : mode === "login"
-                    ? "Sign in"
-                    : "Create account"}
+                    ? "Sign in to ConnectX"
+                    : "Create my account"}
               </span>
-              {!loading && <ArrowRight size={19} />}
+
+              {!loading && <ArrowRight size={18} />}
             </button>
           </form>
 
           <p className="switch-text">
-            {mode === "login" ? "Don't have an account?" : "Already have an account?"}
+            {mode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+
             <button
               type="button"
-              onClick={() => switchMode(mode === "login" ? "register" : "login")}
+              onClick={() =>
+                switchMode(mode === "login" ? "register" : "login")
+              }
             >
-              {mode === "login" ? "Create account" : "Sign in"}
+              {mode === "login" ? "Register here" : "Sign in here"}
             </button>
           </p>
 
           <div className="form-security">
-            <ShieldCheck size={16} />
-            <span>Your account is protected with secure authentication.</span>
+            <ShieldCheck size={17} />
+            <span>Secure authentication protects your account.</span>
           </div>
-        </div>
+        </section>
       </section>
+
+      <footer className="portal-footer">
+        <span>ConnectX Personal Communication Portal</span>
+        <span>Secure • Simple • Connected</span>
+      </footer>
     </main>
   );
 }
 
 export default App;
-
-
