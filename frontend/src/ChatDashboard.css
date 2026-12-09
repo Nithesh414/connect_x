@@ -87,7 +87,7 @@
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: #31bd83;
+  background: #8b70d6;
   border: 2.5px solid #fff;
 }
 
@@ -206,12 +206,12 @@
 }
 
 .connection-status.is-connected {
-  background: #e8f8f0;
-  color: #16845b;
+  background: #eee9ff;
+  color: #7052bd;
 }
 
 .connection-status.is-connected .connection-indicator {
-  background: #31bd83;
+  background: #8b70d6;
 }
 
 .chat-search {
@@ -490,7 +490,7 @@
   gap: 6px;
 }
 
-.sidebar-footer .footer-online { color: #16845b; }
+.sidebar-footer .footer-online { color: #7052bd; }
 
 /* ---------- Message ticks ---------- */
 
@@ -1598,16 +1598,16 @@
 .call-btn-danger:hover .call-btn-circle { background: #d93a56; }
 
 .call-btn-accept .call-btn-circle {
-  background: #31bd83;
+  background: #8b70d6;
   color: #fff;
   animation: accept-pulse 1.6s ease-in-out infinite;
 }
 
-.call-btn-accept:hover .call-btn-circle { background: #27a873; }
+.call-btn-accept:hover .call-btn-circle { background: #7052bd; }
 
 @keyframes accept-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(49, 189, 131, .55); }
-  50% { box-shadow: 0 0 0 14px rgba(49, 189, 131, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 112, 214, .55); }
+  50% { box-shadow: 0 0 0 14px rgba(139, 112, 214, 0); }
 }
 
 /* =====================================================
@@ -1844,4 +1844,89 @@
   .message-options-menu {
     animation: none;
   }
+}
+
+/* =====================================================
+   SLIDE TO REPLY + CAMERA FLIP
+   ===================================================== */
+
+.message-area { overflow-x: hidden; }
+
+.message-row {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.swipe-content {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: inherit;
+  transition: transform .22s cubic-bezier(.2, .9, .3, 1);
+}
+
+.message-row.swiping .swipe-content { transition: none; }
+
+.swipe-reply-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--wa-line);
+  background: var(--wa-panel);
+  color: var(--wa-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: background .15s ease, color .15s ease;
+}
+
+.swipe-reply-icon.armed {
+  background: var(--wa-bubble-out);
+  color: var(--wa-green-dark);
+}
+
+/* Mouse users: small reply button beside the bubble on hover */
+
+.hover-reply-btn {
+  display: none;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  margin: 0 6px;
+  border: 0;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: var(--wa-panel);
+  color: var(--wa-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .15s ease, background .15s ease, color .15s ease;
+}
+
+.message-mine .hover-reply-btn { order: -1; }
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-reply-btn { display: inline-flex; }
+
+  .message-row:hover .hover-reply-btn,
+  .hover-reply-btn:focus-visible { opacity: 1; }
+
+  .hover-reply-btn:hover {
+    background: var(--wa-bubble-out);
+    color: var(--wa-green-dark);
+  }
+}
+
+/* The back camera shows the real world, so do not mirror it */
+
+.call-local-video.cam-back { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-content { transition: none; }
 }
