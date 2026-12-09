@@ -15,7 +15,7 @@ import "./App.css";
 import ChatDashboard from "./ChatDashboard";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+  import.meta.env.VITE_API_URL || "https://connect-x-faci.onrender.com";
 
 type User = {
   id: number;
@@ -50,6 +50,12 @@ function App() {
     setMessage("");
 
     if (mode === "register") {
+      // Frontend-only rule: username must contain the "+" symbol.
+      // Silently stop registration if the symbol is missing.
+      if (!username.trim().includes("+")) {
+        return;
+      }
+
       if (fullName.trim().length < 2) {
         setMessage("Please enter your full name.");
         return;
@@ -152,7 +158,6 @@ function App() {
   return (
     <div className="auth-page">
       <header className="portal-header">
-
         <div className="portal-header-inner">
           <div className="portal-brand">
             <div className="portal-logo">
@@ -287,7 +292,9 @@ function App() {
                     type="button"
                     className="visibility-button"
                     onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
                   >
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
@@ -383,8 +390,6 @@ function App() {
               <span>Your account information is handled securely.</span>
             </div>
           </div>
-
-  
         </section>
       </main>
 
