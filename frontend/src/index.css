@@ -1,34 +1,83 @@
-﻿@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;750;800&display=swap');
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
   font-family: 'Inter', Arial, sans-serif;
   color: #172b4d;
-  background: #ffffff;
+  background: #f3f6fb;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+
+  font-optical-sizing: auto;
+  font-weight: 400;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-html, body {
-  margin: 0;
+html {
+  width: 100%;
   min-width: 320px;
   min-height: 100%;
+  margin: 0;
+  padding: 0;
 }
 
 body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+#root {
+  width: 100%;
   min-height: 100vh;
 }
 
-button, input {
+button,
+input,
+textarea,
+select {
   font: inherit;
 }
 
-button:focus-visible, input:focus-visible {
-  outline: 3px solid rgba(21, 94, 239, .25);
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+textarea {
+  min-width: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid rgba(21, 94, 239, 0.45);
   outline-offset: 2px;
+}
+
+img,
+svg {
+  display: block;
+}
+
+::selection {
+  color: #ffffff;
+  background: #155eef;
+}
+
+@media (max-width: 480px) {
+  html,
+  body {
+    overflow-x: hidden;
+  }
 }
