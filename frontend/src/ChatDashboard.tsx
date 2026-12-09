@@ -1,10 +1,11 @@
-﻿
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openDB, type DBSchema } from "idb";
 import {
   MessageCircle, Search, Send, LogOut, ArrowLeft,
   Wifi, WifiOff, Circle, RefreshCw, Reply, X,
-  Pencil, Trash2, Pin, Check, ChevronUp, ChevronDown
+  Pencil, Trash2, Pin, Check, ChevronUp, ChevronDown,
+  Phone, Video, PhoneOff, Mic, MicOff, Camera, CameraOff
 } from "lucide-react";
 import "./ChatDashboard.css";
 
@@ -43,6 +44,16 @@ type LocalMessage = {
 
 type LegacyMessage = Omit<LocalMessage, "owner_user_id">;
 type AccountContact = Contact & { owner_user_id: number };
+
+type CallMode = "audio" | "video";
+type CallPhase = "incoming" | "outgoing" | "connecting" | "connected";
+type ActiveCall = {
+  callId: string;
+  peerId: number;
+  peerName: string;
+  mode: CallMode;
+  phase: CallPhase;
+};
 
 interface ConnectXDB extends DBSchema {
   // Legacy stores are retained only for one-time account-scoped migration.
@@ -171,6 +182,23 @@ function ChatDashboard({
   const typingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const selectedRef = useRef<Contact | null>(null);
+
+  // WebRTC call state is kept separate from chat history and IndexedDB.
+  const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [microphoneMuted, setMicrophoneMuted] = useState(false);
+  const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [callNotice, setCallNotice] = useState("");
+  const activeCallRef = useRef<ActiveCall | null>(null);
+  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
+  const callTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const token = localStorage.getItem("connectx_token");
 
@@ -460,6 +488,191 @@ function ChatDashboard({
     return () => { active = false; };
   }, [user.id]);
 
+  useEffect(() => {
+    activeCallRef.current = activeCall;
+  }, [activeCall]);
+
+  useEffect(() => {
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream;
+    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
+  }, [remoteStream, activeCall?.mode]);
+
+  useEffect(() => {
+    if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
+  }, [localStream]);
+
+  const sendCallSignal = (payload: Record<string, unknown>) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setCallNotice("Connection lost. Reconnect before starting a call.");
+      return false;
+    }
+    socket.send(JSON.stringify(payload));
+    return true;
+  };
+
+  const releaseCallMedia = () => {
+    peerConnectionRef.current?.close();
+    peerConnectionRef.current = null;
+    localStreamRef.current?.getTracks().forEach(track => track.stop());
+    localStreamRef.current = null;
+    remoteStreamRef.current = null;
+    pendingIceCandidatesRef.current = [];
+    setLocalStream(null);
+    setRemoteStream(null);
+    setMicrophoneMuted(false);
+    setCameraEnabled(true);
+  };
+
+  const clearCall = () => {
+    if (callTimeoutRef.current) {
+      clearTimeout(callTimeoutRef.current);
+      callTimeoutRef.current = null;
+    }
+    releaseCallMedia();
+    activeCallRef.current = null;
+    setActiveCall(null);
+  };
+
+  const finishCall = (notifyPeer = true) => {
+    const call = activeCallRef.current;
+    if (notifyPeer && call) {
+      sendCallSignal({
+        type: call.phase === "incoming" ? "call_reject" : "call_end",
+        call_id: call.callId
+      });
+    }
+    clearCall();
+  };
+
+  const createPeerConnection = (call: ActiveCall) => {
+    peerConnectionRef.current?.close();
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: ["stun:stun.l.google.com:19302"] }]
+    });
+    peerConnectionRef.current = pc;
+
+    localStreamRef.current?.getTracks().forEach(track => {
+      pc.addTrack(track, localStreamRef.current as MediaStream);
+    });
+
+    pc.onicecandidate = event => {
+      if (event.candidate) {
+        sendCallSignal({
+          type: "call_ice_candidate",
+          call_id: call.callId,
+          candidate: event.candidate.toJSON()
+        });
+      }
+    };
+
+    pc.ontrack = event => {
+      const stream = event.streams[0];
+      if (stream) {
+        remoteStreamRef.current = stream;
+        setRemoteStream(stream);
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") {
+        setActiveCall(previous => previous ? { ...previous, phase: "connected" } : previous);
+      } else if (pc.connectionState === "failed") {
+        setCallNotice("Call connection failed. Your network may require a TURN relay.");
+      }
+    };
+
+    return pc;
+  };
+
+  const applyPendingIceCandidates = async (pc: RTCPeerConnection) => {
+    const pending = pendingIceCandidatesRef.current.splice(0);
+    for (const candidate of pending) {
+      try { await pc.addIceCandidate(candidate); } catch (candidateError) {
+        console.warn("Unable to apply queued ICE candidate:", candidateError);
+      }
+    }
+  };
+
+  const startCall = async (mode: CallMode) => {
+    const contact = selectedRef.current;
+    if (!contact || !connected || activeCallRef.current) return;
+    setCallNotice("");
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: mode === "video"
+      });
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+
+      const call: ActiveCall = {
+        callId: crypto.randomUUID(),
+        peerId: contact.user_id,
+        peerName: contact.full_name,
+        mode,
+        phase: "outgoing"
+      };
+      activeCallRef.current = call;
+      setActiveCall(call);
+
+      if (!sendCallSignal({
+        type: "call_invite",
+        call_id: call.callId,
+        to_user_id: contact.user_id,
+        mode
+      })) {
+        clearCall();
+      } else {
+        callTimeoutRef.current = setTimeout(() => {
+          if (activeCallRef.current?.callId === call.callId && activeCallRef.current.phase === "outgoing") {
+            sendCallSignal({ type: "call_cancel", call_id: call.callId });
+            clearCall();
+            setCallNotice("No answer. You can try calling again.");
+          }
+        }, 30_000);
+      }
+    } catch (mediaError) {
+      console.error("Call media permission error:", mediaError);
+      setCallNotice("Allow microphone" + (mode === "video" ? " and camera" : "") + " access to make a call. Use HTTPS and check browser permissions.");
+      clearCall();
+    }
+  };
+
+  const acceptCall = async () => {
+    const call = activeCallRef.current;
+    if (!call || call.phase !== "incoming") return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: call.mode === "video"
+      });
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+      createPeerConnection({ ...call, phase: "connecting" });
+      activeCallRef.current = { ...call, phase: "connecting" };
+      setActiveCall({ ...call, phase: "connecting" });
+      sendCallSignal({ type: "call_accept", call_id: call.callId });
+    } catch (mediaError) {
+      console.error("Unable to accept call:", mediaError);
+      setCallNotice("Allow microphone" + (call.mode === "video" ? " and camera" : "") + " access to answer.");
+      finishCall(true);
+    }
+  };
+
+  const toggleMicrophone = () => {
+    const next = !microphoneMuted;
+    localStreamRef.current?.getAudioTracks().forEach(track => { track.enabled = !next; });
+    setMicrophoneMuted(next);
+  };
+
+  const toggleCamera = () => {
+    const next = !cameraEnabled;
+    localStreamRef.current?.getVideoTracks().forEach(track => { track.enabled = next; });
+    setCameraEnabled(next);
+  };
+
   // Keep one WebSocket connection while switching conversations.
   useEffect(() => {
     if (!token) return;
@@ -486,6 +699,10 @@ function ChatDashboard({
         if (!active) return;
 
         setConnected(false);
+        if (activeCallRef.current) {
+          clearCall();
+          setCallNotice("Call disconnected because the server connection was lost.");
+        }
         reconnectRef.current = setTimeout(connect, 2000);
       };
 
@@ -497,6 +714,115 @@ function ChatDashboard({
         if (!active) return;
         try {
           const data = JSON.parse(event.data);
+
+          if (data.type === "incoming_call") {
+            if (activeCallRef.current) {
+              socket.send(JSON.stringify({ type: "call_busy", call_id: data.call_id }));
+            } else {
+              const incomingCall: ActiveCall = {
+                callId: data.call_id,
+                peerId: data.from_user_id,
+                peerName: data.from_name || "ConnectX user",
+                mode: data.mode === "video" ? "video" : "audio",
+                phase: "incoming"
+              };
+              activeCallRef.current = incomingCall;
+              setActiveCall(incomingCall);
+              setCallNotice("");
+            }
+          }
+
+          if (data.type === "call_ringing") {
+            setActiveCall(previous => previous?.callId === data.call_id
+              ? { ...previous, phase: "outgoing" } : previous);
+          }
+
+          if (data.type === "call_accepted") {
+            if (callTimeoutRef.current) { clearTimeout(callTimeoutRef.current); callTimeoutRef.current = null; }
+            const call = activeCallRef.current;
+            if (call?.callId === data.call_id) {
+              const pc = createPeerConnection({ ...call, phase: "connecting" });
+              activeCallRef.current = { ...call, phase: "connecting" };
+              setActiveCall({ ...call, phase: "connecting" });
+              void (async () => {
+                try {
+                  const offer = await pc.createOffer();
+                  await pc.setLocalDescription(offer);
+                  sendCallSignal({ type: "call_offer", call_id: call.callId, description: pc.localDescription });
+                } catch (offerError) {
+                  console.error("Unable to create call offer:", offerError);
+                  setCallNotice("Unable to establish the call.");
+                }
+              })();
+            }
+          }
+
+          if (data.type === "call_offer") {
+            const call = activeCallRef.current;
+            if (call?.callId === data.call_id && data.description) {
+              void (async () => {
+                try {
+                  const pc = peerConnectionRef.current || createPeerConnection({ ...call, phase: "connecting" });
+                  await pc.setRemoteDescription(new RTCSessionDescription(data.description));
+                  await applyPendingIceCandidates(pc);
+                  const answer = await pc.createAnswer();
+                  await pc.setLocalDescription(answer);
+                  sendCallSignal({ type: "call_answer", call_id: call.callId, description: pc.localDescription });
+                } catch (offerError) {
+                  console.error("Unable to process call offer:", offerError);
+                  setCallNotice("Unable to answer the call connection.");
+                }
+              })();
+            }
+          }
+
+          if (data.type === "call_answer") {
+            const call = activeCallRef.current;
+            const pc = peerConnectionRef.current;
+            if (call?.callId === data.call_id && pc && data.description) {
+              void pc.setRemoteDescription(new RTCSessionDescription(data.description))
+                .then(() => applyPendingIceCandidates(pc))
+                .catch(answerError => {
+                  console.error("Unable to process call answer:", answerError);
+                  setCallNotice("Unable to complete the call connection.");
+                });
+            }
+          }
+
+          if (data.type === "call_ice_candidate") {
+            const call = activeCallRef.current;
+            const pc = peerConnectionRef.current;
+            if (call?.callId === data.call_id && data.candidate) {
+              if (pc?.remoteDescription) {
+                void pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(candidateError =>
+                  console.warn("Unable to add ICE candidate:", candidateError)
+                );
+              } else {
+                pendingIceCandidatesRef.current.push(data.candidate);
+              }
+            }
+          }
+
+          if (data.type === "call_rejected" || data.type === "call_busy" || data.type === "call_unavailable") {
+            if (activeCallRef.current?.callId === data.call_id) {
+              setCallNotice(data.type === "call_rejected" ? "The user declined your call." : data.type === "call_busy" ? "The user is already on another call." : "The user is offline or unavailable.");
+              clearCall();
+            }
+          }
+
+          if (data.type === "call_ended") {
+            if (activeCallRef.current?.callId === data.call_id) {
+              clearCall();
+              setCallNotice("Call ended.");
+            }
+          }
+
+          if (data.type === "call_error") {
+            if (!data.call_id || activeCallRef.current?.callId === data.call_id) {
+              setCallNotice(data.detail || "Unable to process the call request.");
+              if (activeCallRef.current?.callId === data.call_id) clearCall();
+            }
+          }
 
           if (data.type === "presence_snapshot") {
             setOnlineUsers(new Set(data.online_user_ids || []));
@@ -724,6 +1050,11 @@ function ChatDashboard({
         clearTimeout(typingRef.current);
       }
 
+      if (activeCallRef.current) {
+        const call = activeCallRef.current;
+        socketRef.current?.readyState === WebSocket.OPEN && socketRef.current.send(JSON.stringify({ type: "call_end", call_id: call.callId }));
+        clearCall();
+      }
       socketRef.current?.close();
       socketRef.current = null;
     };
@@ -1062,6 +1393,9 @@ function ChatDashboard({
   const displayedContacts = query.trim()
     ? searchResults
     : [];
+  const hasExistingChat = selected
+    ? recentChats.some(chat => chat.contact.user_id === selected.user_id)
+    : false;
 
   return (
     <main className="chat-app">
@@ -1258,6 +1592,15 @@ function ChatDashboard({
                   <Circle size={8} fill="currentColor" />
                   {onlineUsers.has(selected.user_id) ? "Online" : "Offline"}
                 </span>
+              </div>
+
+              <div className="conversation-call-actions">
+                <button type="button" className="call-action-button" title="Voice call" aria-label="Start voice call" disabled={!connected || !onlineUsers.has(selected.user_id) || !hasExistingChat || Boolean(activeCall)} onClick={() => void startCall("audio")}>
+                  <Phone size={18} />
+                </button>
+                <button type="button" className="call-action-button" title="Video call" aria-label="Start video call" disabled={!connected || !onlineUsers.has(selected.user_id) || !hasExistingChat || Boolean(activeCall)} onClick={() => void startCall("video")}>
+                  <Video size={19} />
+                </button>
               </div>
             </header>
 
@@ -1608,6 +1951,57 @@ function ChatDashboard({
           </div>
         )}
       </section>
+
+      {callNotice && !activeCall && (
+        <div className="call-notice" role="status">
+          <span>{callNotice}</span>
+          <button type="button" onClick={() => setCallNotice("")} aria-label="Dismiss call message"><X size={16} /></button>
+        </div>
+      )}
+
+      {activeCall && (
+        <div className="call-overlay" role="dialog" aria-modal="true" aria-label="Call controls">
+          <div className={`call-panel ${activeCall.mode === "video" ? "video-call-panel" : ""}`}>
+            <div className="call-panel-header">
+              <span>{activeCall.mode === "video" ? "Video call" : "Voice call"}</span>
+              <span className="call-phase-label">{activeCall.phase === "incoming" ? "Incoming call" : activeCall.phase === "outgoing" ? "Calling..." : activeCall.phase === "connected" ? "Connected" : "Connecting..."}</span>
+            </div>
+
+            <div className="call-person">
+              <div className="call-avatar">{activeCall.peerName.charAt(0).toUpperCase()}</div>
+              <h2>{activeCall.peerName}</h2>
+              <p>{activeCall.phase === "incoming" ? `Incoming ${activeCall.mode} call` : activeCall.phase === "outgoing" ? "Waiting for the other person to answer" : activeCall.phase === "connected" ? "You are connected" : "Setting up your connection"}</p>
+            </div>
+
+            {activeCall.mode === "video" && (
+              <div className="call-video-stage">
+                <video ref={remoteVideoRef} autoPlay playsInline className="remote-call-video" />
+                <video ref={localVideoRef} autoPlay muted playsInline className="local-call-video" />
+                {!remoteStream && <div className="video-waiting">Waiting for video...</div>}
+              </div>
+            )}
+            {activeCall.mode === "audio" && <audio ref={remoteAudioRef} autoPlay />}
+
+            <div className="call-controls">
+              {activeCall.phase === "incoming" ? (
+                <>
+                  <button type="button" className="call-control-button decline" onClick={() => finishCall(true)}><PhoneOff size={20} /><span>Decline</span></button>
+                  <button type="button" className="call-control-button accept" onClick={() => void acceptCall()}><Phone size={20} /><span>Accept</span></button>
+                </>
+              ) : activeCall.phase === "outgoing" ? (
+                <button type="button" className="call-control-button decline" onClick={() => finishCall(true)}><PhoneOff size={20} /><span>Cancel call</span></button>
+              ) : (
+                <>
+                  <button type="button" className={`call-control-button ${microphoneMuted ? "control-active" : ""}`} onClick={toggleMicrophone}>{microphoneMuted ? <MicOff size={20} /> : <Mic size={20} />}<span>{microphoneMuted ? "Unmute" : "Mute"}</span></button>
+                  {activeCall.mode === "video" && <button type="button" className={`call-control-button ${!cameraEnabled ? "control-active" : ""}`} onClick={toggleCamera}>{cameraEnabled ? <Camera size={20} /> : <CameraOff size={20} />}<span>{cameraEnabled ? "Camera off" : "Camera on"}</span></button>}
+                  <button type="button" className="call-control-button decline" onClick={() => finishCall(true)}><PhoneOff size={20} /><span>End call</span></button>
+                </>
+              )}
+            </div>
+            {callNotice && <p className="call-inline-notice">{callNotice}</p>}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
