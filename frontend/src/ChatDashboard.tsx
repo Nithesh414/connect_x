@@ -6,12 +6,12 @@ import {
   Wifi, WifiOff, RefreshCw, Reply, X,
   Pencil, Trash2, Pin, Check, CheckCheck, Clock, AlertCircle,
   ChevronUp, ChevronDown,
-  Phone, Video, VideoOff, PhoneOff, PhoneMissed, Mic, MicOff,
+  Phone, Video, VideoOff, PhoneOff, PhoneMissed, Mic, MicOff, SwitchCamera,
   type LucideIcon
 } from "lucide-react";
 import "./ChatDashboard.css";
 
-const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "https://connect-x-faci.onrender.com";
 const WS = API.replace(/^http/, "ws");
 
 type User = {
@@ -241,6 +241,123 @@ function MessageStatus({ status }: { status: LocalMessage["status"] }) {
   }
 }
 
+const SWIPE_TRIGGER = 56;
+const SWIPE_MAX = 72;
+
+/**
+ * WhatsApp-style "slide to reply": drag a message to the right and release
+ * past the threshold. Vertical scrolling is left to the browser (touch-action: pan-y).
+ * Mouse users get a small hover reply button instead of drag, so text stays selectable.
+ */
+function SwipeReply({
+  id, className, enabled, onReply, children
+}: {
+  id: string;
+  className: string;
+  enabled: boolean;
+  onReply: () => void;
+  children: React.ReactNode;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const axisRef = useRef<"h" | "v" | null>(null);
+  const armedRef = useRef(false);
+
+  const reset = () => {
+    startRef.current = null;
+    axisRef.current = null;
+    armedRef.current = false;
+    setDragging(false);
+    setOffset(0);
+  };
+
+  const handleDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!enabled || event.pointerType === "mouse") return;
+    startRef.current = { x: event.clientX, y: event.clientY };
+    axisRef.current = null;
+    armedRef.current = false;
+  };
+
+  const handleMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = startRef.current;
+    if (!start) return;
+
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+
+    if (!axisRef.current) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+
+      if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        axisRef.current = "h";
+        setDragging(true);
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+      } else {
+        axisRef.current = "v";
+        startRef.current = null;
+        return;
+      }
+    }
+
+    const pulled = dx <= 0 ? 0 : Math.min(SWIPE_MAX, dx * 0.8);
+    const armed = pulled >= SWIPE_TRIGGER;
+    if (armed && !armedRef.current && typeof navigator.vibrate === "function") {
+      navigator.vibrate(12);
+    }
+    armedRef.current = armed;
+    setOffset(pulled);
+  };
+
+  const handleUp = () => {
+    const shouldReply = axisRef.current === "h" && armedRef.current;
+    reset();
+    if (shouldReply) onReply();
+  };
+
+  const progress = Math.min(1, offset / SWIPE_TRIGGER);
+
+  return (
+    <div
+      id={id}
+      className={`${className} ${dragging ? "swiping" : ""}`}
+      onPointerDown={handleDown}
+      onPointerMove={handleMove}
+      onPointerUp={handleUp}
+      onPointerCancel={reset}
+    >
+      <span
+        className={`swipe-reply-icon ${offset >= SWIPE_TRIGGER ? "armed" : ""}`}
+        style={{
+          opacity: progress,
+          transform: `translateY(-50%) scale(${0.6 + progress * 0.4})`
+        }}
+        aria-hidden="true"
+      >
+        <Reply size={18} />
+      </span>
+
+      <div
+        className="swipe-content"
+        style={offset > 0 ? { transform: `translateX(${offset}px)` } : undefined}
+      >
+        {children}
+        {enabled && (
+          <button
+            type="button"
+            className="hover-reply-btn"
+            onClick={onReply}
+            aria-label="Reply"
+            title="Reply"
+          >
+            <Reply size={16} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ChatDashboard({
   user,
   onLogout
@@ -288,6 +405,27 @@ function ChatDashboard({
   const [menuOpensUp, setMenuOpensUp] = useState(false);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const connectedAtRef = useRef<number | null>(null);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
+  const [canSwitchCamera, setCanSwitchCamera] = useState(false);
+  const switchingCameraRef = useRef(false);
+
+  // Only offer the flip button when the device really has more than one camera.
+  useEffect(() => {
+    if (!localStream || activeCall?.mode !== "video") {
+      setCanSwitchCamera(false);
+      return;
+    }
+    let cancelled = false;
+    navigator.mediaDevices
+      ?.enumerateDevices()
+      .then(devices => {
+        if (!cancelled) {
+          setCanSwitchCamera(devices.filter(device => device.kind === "videoinput").length > 1);
+        }
+      })
+      .catch(() => { if (!cancelled) setCanSwitchCamera(false); });
+    return () => { cancelled = true; };
+  }, [localStream, activeCall?.mode]);
 
   const notify = (kind: CallNoticeKind, text: string) => {
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
@@ -662,6 +800,7 @@ function ChatDashboard({
     setRemoteStream(null);
     setMicrophoneMuted(false);
     setCameraEnabled(true);
+    setFacingMode("user");
   };
 
   const clearCall = () => {
@@ -818,6 +957,75 @@ function ChatDashboard({
     const next = !cameraEnabled;
     localStreamRef.current?.getVideoTracks().forEach(track => { track.enabled = next; });
     setCameraEnabled(next);
+  };
+
+  // Swap between front and back camera without dropping the call.
+  const switchCamera = async () => {
+    const stream = localStreamRef.current;
+    const call = activeCallRef.current;
+    if (!stream || !call || call.mode !== "video" || switchingCameraRef.current) return;
+
+    const oldTrack = stream.getVideoTracks()[0];
+    if (!oldTrack) return;
+
+    switchingCameraRef.current = true;
+    const nextFacing = facingMode === "user" ? "environment" : "user";
+    const oldDeviceId = oldTrack.getSettings().deviceId;
+    const sender = peerConnectionRef.current
+      ?.getSenders()
+      .find(item => item.track?.kind === "video");
+
+    const applyTrack = async (track: MediaStreamTrack, facing: "user" | "environment") => {
+      track.enabled = cameraEnabled;
+      if (sender) await sender.replaceTrack(track);
+      stream.removeTrack(oldTrack);
+      stream.addTrack(track);
+      const refreshed = new MediaStream(stream.getTracks());
+      localStreamRef.current = refreshed;
+      setLocalStream(refreshed);
+      setFacingMode(facing);
+    };
+
+    // Many phones cannot open both cameras at once, so release the current one first.
+    oldTrack.stop();
+
+    try {
+      let newTrack: MediaStreamTrack;
+      try {
+        const next = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: nextFacing } },
+          audio: false
+        });
+        newTrack = next.getVideoTracks()[0];
+      } catch {
+        // Devices without facingMode support (for example laptops): cycle by device id.
+        const devices = (await navigator.mediaDevices.enumerateDevices())
+          .filter(device => device.kind === "videoinput");
+        const other = devices.find(device => device.deviceId && device.deviceId !== oldDeviceId);
+        if (!other) throw new Error("No other camera available");
+        const next = await navigator.mediaDevices.getUserMedia({
+          video: { deviceId: { exact: other.deviceId } },
+          audio: false
+        });
+        newTrack = next.getVideoTracks()[0];
+      }
+      await applyTrack(newTrack, nextFacing);
+    } catch (switchError) {
+      console.error("Camera switch error:", switchError);
+      notify("error", "Unable to switch the camera on this device.");
+      // The old camera was released, so bring it back to keep the call video alive.
+      try {
+        const restored = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode },
+          audio: false
+        });
+        await applyTrack(restored.getVideoTracks()[0], facingMode);
+      } catch (restoreError) {
+        console.error("Unable to restore camera:", restoreError);
+      }
+    } finally {
+      switchingCameraRef.current = false;
+    }
   };
 
   // Keep one WebSocket connection while switching conversations.
@@ -1592,6 +1800,14 @@ function ChatDashboard({
     setOpenMessageMenuId(current => (current === messageId ? null : messageId));
   };
 
+  const startReply = (message: LocalMessage) => {
+    setReplyingTo(message);
+    setOpenMessageMenuId(null);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLInputElement>(".message-composer input")?.focus();
+    });
+  };
+
   const callIsVideo = activeCall?.mode === "video";
   const callRinging = activeCall?.phase === "incoming" || activeCall?.phase === "outgoing";
   const showRemoteVideo = Boolean(callIsVideo && remoteStream && activeCall?.phase === "connected");
@@ -1995,11 +2211,13 @@ function ChatDashboard({
                       </div>
                     )}
 
-                    <div
+                    <SwipeReply
                       id={`message-${message.message_id}`}
                       className={`message-row ${mine ? "message-mine" : ""} ${
                         isActiveSearchMatch ? "active-search-message" : ""
                       } ${startsGroup ? "group-start" : ""}`}
+                      enabled={!message.is_deleted && editingMessageId !== message.message_id}
+                      onReply={() => startReply(message)}
                     >
                       <div
                         className={`message-bubble ${startsGroup ? "has-tail" : ""} ${
@@ -2136,19 +2354,6 @@ function ChatDashboard({
                                     type="button"
                                     role="menuitem"
                                     onClick={() => {
-                                      setReplyingTo(message);
-                                      setOpenMessageMenuId(null);
-                                      document
-                                        .querySelector<HTMLInputElement>(".message-composer input")
-                                        ?.focus();
-                                    }}
-                                  >
-                                    <Reply size={17} /> Reply
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
                                       void togglePin(message);
                                       setOpenMessageMenuId(null);
                                     }}
@@ -2186,7 +2391,7 @@ function ChatDashboard({
                           )}
                         </div>
                       </div>
-                    </div>
+                    </SwipeReply>
                   </Fragment>
                 );
               })}
@@ -2336,7 +2541,9 @@ function ChatDashboard({
               autoPlay
               muted
               playsInline
-              className={`call-local-video ${!cameraEnabled ? "cam-off" : ""}`}
+              className={`call-local-video ${!cameraEnabled ? "cam-off" : ""} ${
+                facingMode === "environment" ? "cam-back" : ""
+              }`}
             />
           )}
 
@@ -2355,10 +2562,19 @@ function ChatDashboard({
                 </button>
               </>
             ) : activeCall.phase === "outgoing" ? (
-              <button type="button" className="call-btn call-btn-danger" onClick={() => finishCall(true)}>
-                <span className="call-btn-circle"><PhoneOff size={26} /></span>
-                <span className="call-btn-label">Cancel</span>
-              </button>
+              <>
+                {callIsVideo && canSwitchCamera && (
+                  <button type="button" className="call-btn" onClick={() => void switchCamera()}>
+                    <span className="call-btn-circle"><SwitchCamera size={24} /></span>
+                    <span className="call-btn-label">Flip</span>
+                  </button>
+                )}
+
+                <button type="button" className="call-btn call-btn-danger" onClick={() => finishCall(true)}>
+                  <span className="call-btn-circle"><PhoneOff size={26} /></span>
+                  <span className="call-btn-label">Cancel</span>
+                </button>
+              </>
             ) : (
               <>
                 <button
@@ -2382,6 +2598,13 @@ function ChatDashboard({
                       {cameraEnabled ? <Video size={24} /> : <VideoOff size={24} />}
                     </span>
                     <span className="call-btn-label">{cameraEnabled ? "Camera" : "Camera off"}</span>
+                  </button>
+                )}
+
+                {callIsVideo && canSwitchCamera && (
+                  <button type="button" className="call-btn" onClick={() => void switchCamera()}>
+                    <span className="call-btn-circle"><SwitchCamera size={24} /></span>
+                    <span className="call-btn-label">Flip</span>
                   </button>
                 )}
 
