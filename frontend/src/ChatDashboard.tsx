@@ -409,6 +409,12 @@ function ChatDashboard({
   const [canSwitchCamera, setCanSwitchCamera] = useState(false);
   const switchingCameraRef = useRef(false);
 
+  // Browser-supported audio output devices. Some browsers expose an earpiece/
+  // receiver as an output; Android Chrome commonly does not expose it.
+  const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedAudioOutput, setSelectedAudioOutput] = useState("default");
+  const [audioOutputSelectionSupported, setAudioOutputSelectionSupported] = useState(false);
+
   // Only offer the flip button when the device really has more than one camera.
   useEffect(() => {
     if (!localStream || activeCall?.mode !== "video") {
@@ -775,6 +781,62 @@ function ChatDashboard({
     if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
   }, [remoteStream, activeCall?.mode, activeCall?.callId]);
 
+  // Discover outputs after call permissions are granted. If the browser exposes
+  // a handset receiver, prefer it automatically for voice calls.
+  useEffect(() => {
+    let cancelled = false;
+
+    const discoverAudioOutputs = async () => {
+      try {
+        if (!navigator.mediaDevices?.enumerateDevices) return;
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const outputs = devices.filter(device => device.kind === "audiooutput");
+        if (cancelled) return;
+
+        setAudioOutputDevices(outputs);
+        const supportsSinkSelection = outputs.length > 0 &&
+          typeof (HTMLMediaElement.prototype as HTMLMediaElement & {
+            setSinkId?: (deviceId: string) => Promise<void>;
+          }).setSinkId === "function";
+        setAudioOutputSelectionSupported(supportsSinkSelection);
+
+        if (activeCall?.mode === "audio" && selectedAudioOutput === "default") {
+          const receiver = outputs.find(device =>
+            /earpiece|receiver|handset|phone speaker/i.test(device.label)
+          );
+          if (receiver) setSelectedAudioOutput(receiver.deviceId);
+        }
+      } catch (outputError) {
+        console.warn("Unable to discover audio output devices:", outputError);
+      }
+    };
+
+    if (activeCall) void discoverAudioOutputs();
+
+    navigator.mediaDevices?.addEventListener?.("devicechange", discoverAudioOutputs);
+    return () => {
+      cancelled = true;
+      navigator.mediaDevices?.removeEventListener?.("devicechange", discoverAudioOutputs);
+    };
+  }, [activeCall?.callId, activeCall?.mode, localStream]);
+
+  // Apply the chosen output to the active remote media element when supported.
+  useEffect(() => {
+    const mediaElement = activeCall?.mode === "video"
+      ? remoteVideoRef.current
+      : remoteAudioRef.current;
+    if (!mediaElement) return;
+
+    const outputElement = mediaElement as HTMLMediaElement & {
+      setSinkId?: (deviceId: string) => Promise<void>;
+    };
+    if (typeof outputElement.setSinkId !== "function") return;
+
+    void outputElement.setSinkId(selectedAudioOutput).catch(outputError => {
+      console.warn("Unable to apply selected audio output:", outputError);
+    });
+  }, [selectedAudioOutput, remoteStream, activeCall?.mode, activeCall?.callId]);
+
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
   }, [localStream]);
@@ -811,6 +873,9 @@ function ChatDashboard({
     releaseCallMedia();
     connectedAtRef.current = null;
     setCallSeconds(0);
+    setSelectedAudioOutput("default");
+    setAudioOutputDevices([]);
+    setAudioOutputSelectionSupported(false);
     activeCallRef.current = null;
     setActiveCall(null);
   };
@@ -2546,6 +2611,52 @@ function ChatDashboard({
               }`}
             />
           )}
+
+          {activeCall.phase === "connected" &&
+            audioOutputSelectionSupported && audioOutputDevices.length > 1 && (
+              <div className="call-audio-output" style={{
+                position: "absolute",
+                left: "50%",
+                bottom: "112px",
+                transform: "translateX(-50%)",
+                zIndex: 5,
+                display: "flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "8px 12px",
+                borderRadius: "12px",
+                background: "rgba(0, 0, 0, 0.38)",
+                color: "#fff",
+                maxWidth: "calc(100% - 32px)"
+              }}>
+                <label htmlFor="connectx-call-audio-output" style={{ fontSize: "13px", whiteSpace: "nowrap" }}>
+                  Audio output
+                </label>
+                <select
+                  id="connectx-call-audio-output"
+                  value={selectedAudioOutput}
+                  onChange={event => setSelectedAudioOutput(event.target.value)}
+                  style={{
+                    maxWidth: "190px",
+                    minWidth: "110px",
+                    padding: "7px 9px",
+                    border: "1px solid rgba(255,255,255,.35)",
+                    borderRadius: "8px",
+                    background: "#fff",
+                    color: "#17202a"
+                  }}
+                >
+                  <option value="default">Default device</option>
+                  {audioOutputDevices
+                    .filter(device => device.deviceId && device.deviceId !== "default")
+                    .map(device => (
+                      <option key={device.deviceId} value={device.deviceId}>
+                        {device.label || "Audio output"}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
 
           <div className="call-actions">
             {activeCall.phase === "incoming" ? (
