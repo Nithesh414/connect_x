@@ -6,7 +6,7 @@ import {
   Wifi, WifiOff, RefreshCw, Reply, X,
   Pencil, Trash2, Pin, Check, CheckCheck, Clock, AlertCircle,
   ChevronUp, ChevronDown,
-  Phone, Video, VideoOff, PhoneOff, PhoneMissed, Mic, MicOff, SwitchCamera,
+  Phone, Video, VideoOff, PhoneOff, PhoneMissed, Mic, MicOff, SwitchCamera, Volume2,
   type LucideIcon
 } from "lucide-react";
 import "./ChatDashboard.css";
@@ -413,7 +413,6 @@ function ChatDashboard({
   // receiver as an output; Android Chrome commonly does not expose it.
   const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedAudioOutput, setSelectedAudioOutput] = useState("default");
-  const [audioOutputSelectionSupported, setAudioOutputSelectionSupported] = useState(false);
 
   // Only offer the flip button when the device really has more than one camera.
   useEffect(() => {
@@ -794,12 +793,6 @@ function ChatDashboard({
         if (cancelled) return;
 
         setAudioOutputDevices(outputs);
-        const supportsSinkSelection = outputs.length > 0 &&
-          typeof (HTMLMediaElement.prototype as HTMLMediaElement & {
-            setSinkId?: (deviceId: string) => Promise<void>;
-          }).setSinkId === "function";
-        setAudioOutputSelectionSupported(supportsSinkSelection);
-
         if (activeCall?.mode === "audio" && selectedAudioOutput === "default") {
           const receiver = outputs.find(device =>
             /earpiece|receiver|handset|phone speaker/i.test(device.label)
@@ -836,6 +829,39 @@ function ChatDashboard({
       console.warn("Unable to apply selected audio output:", outputError);
     });
   }, [selectedAudioOutput, remoteStream, activeCall?.mode, activeCall?.callId]);
+
+  const toggleAudioOutput = () => {
+    const receiver = audioOutputDevices.find(device =>
+      /earpiece|receiver|handset/i.test(device.label)
+    );
+    const speaker = audioOutputDevices.find(device =>
+      /speaker|loudspeaker/i.test(device.label)
+    );
+
+    const currentIsReceiver = Boolean(receiver && selectedAudioOutput === receiver.deviceId);
+    const currentIsSpeaker = Boolean(speaker && selectedAudioOutput === speaker.deviceId);
+
+    if (currentIsReceiver && speaker) {
+      setSelectedAudioOutput(speaker.deviceId);
+      return;
+    }
+    if (currentIsSpeaker && receiver) {
+      setSelectedAudioOutput(receiver.deviceId);
+      return;
+    }
+    if (receiver && speaker) {
+      setSelectedAudioOutput(receiver.deviceId);
+      return;
+    }
+
+    // "default" is the only safe fallback when the browser does not expose
+    // separate handset and loudspeaker output devices.
+    setSelectedAudioOutput("default");
+    setCallNotice({
+      kind: "error",
+      text: "Your browser does not expose separate receiver and speaker outputs. Try the device's audio controls or use the ConnectX mobile app."
+    });
+  };
 
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
@@ -875,7 +901,6 @@ function ChatDashboard({
     setCallSeconds(0);
     setSelectedAudioOutput("default");
     setAudioOutputDevices([]);
-    setAudioOutputSelectionSupported(false);
     activeCallRef.current = null;
     setActiveCall(null);
   };
@@ -2612,52 +2637,6 @@ function ChatDashboard({
             />
           )}
 
-          {activeCall.phase === "connected" &&
-            audioOutputSelectionSupported && audioOutputDevices.length > 1 && (
-              <div className="call-audio-output" style={{
-                position: "absolute",
-                left: "50%",
-                bottom: "112px",
-                transform: "translateX(-50%)",
-                zIndex: 5,
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                padding: "8px 12px",
-                borderRadius: "12px",
-                background: "rgba(0, 0, 0, 0.38)",
-                color: "#fff",
-                maxWidth: "calc(100% - 32px)"
-              }}>
-                <label htmlFor="connectx-call-audio-output" style={{ fontSize: "13px", whiteSpace: "nowrap" }}>
-                  Audio output
-                </label>
-                <select
-                  id="connectx-call-audio-output"
-                  value={selectedAudioOutput}
-                  onChange={event => setSelectedAudioOutput(event.target.value)}
-                  style={{
-                    maxWidth: "190px",
-                    minWidth: "110px",
-                    padding: "7px 9px",
-                    border: "1px solid rgba(255,255,255,.35)",
-                    borderRadius: "8px",
-                    background: "#fff",
-                    color: "#17202a"
-                  }}
-                >
-                  <option value="default">Default device</option>
-                  {audioOutputDevices
-                    .filter(device => device.deviceId && device.deviceId !== "default")
-                    .map(device => (
-                      <option key={device.deviceId} value={device.deviceId}>
-                        {device.label || "Audio output"}
-                      </option>
-                    ))}
-                </select>
-              </div>
-            )}
-
           <div className="call-actions">
             {activeCall.phase === "incoming" ? (
               <>
@@ -2688,6 +2667,27 @@ function ChatDashboard({
               </>
             ) : (
               <>
+                <button
+                  type="button"
+                  className={`call-btn ${
+                    audioOutputDevices.some(device =>
+                      /earpiece|receiver|handset/i.test(device.label) &&
+                      device.deviceId === selectedAudioOutput
+                    ) ? "call-btn-active" : ""
+                  }`}
+                  onClick={toggleAudioOutput}
+                  aria-label="Switch between phone receiver and speaker"
+                  title="Switch audio output"
+                >
+                  <span className="call-btn-circle"><Volume2 size={24} /></span>
+                  <span className="call-btn-label">
+                    {audioOutputDevices.some(device =>
+                      /earpiece|receiver|handset/i.test(device.label) &&
+                      device.deviceId === selectedAudioOutput
+                    ) ? "Receiver" : "Speaker"}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   className={`call-btn ${microphoneMuted ? "call-btn-active" : ""}`}
