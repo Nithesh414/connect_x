@@ -414,7 +414,7 @@ function ChatDashboard({
   const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedAudioOutput, setSelectedAudioOutput] = useState("default");
 
-  // Only offer the flip button when the device really has more than one camera.
+  // Only offer the flip button when the device really has more than one camecra.
   useEffect(() => {
     if (!localStream || activeCall?.mode !== "video") {
       setCanSwitchCamera(false);
@@ -795,7 +795,7 @@ function ChatDashboard({
         setAudioOutputDevices(outputs);
         if (activeCall?.mode === "audio" && selectedAudioOutput === "default") {
           const receiver = outputs.find(device =>
-            /earpiece|receiver|handset|phone speaker/i.test(device.label)
+            /earpiece/i.test(device.label)
           );
           if (receiver) setSelectedAudioOutput(receiver.deviceId);
         }
@@ -1084,7 +1084,7 @@ function ChatDashboard({
       try {
         const next = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { exact: nextFacing } },
-          audio: false
+          audio: true
         });
         newTrack = next.getVideoTracks()[0];
       } catch {
