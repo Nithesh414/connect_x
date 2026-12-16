@@ -983,7 +983,7 @@ function ChatDashboard({
           autoGainControl: true,
         },
         // Audio call-na video false (earpiece try pannum), Video call-na true
-        video:true,
+       video: mode ==="video" ? { facingMode: "user" } : false,
       });
       localStreamRef.current = stream;
       setLocalStream(stream);
