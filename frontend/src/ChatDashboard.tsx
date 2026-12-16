@@ -414,7 +414,7 @@ function ChatDashboard({
   const [audioOutputDevices, setAudioOutputDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedAudioOutput, setSelectedAudioOutput] = useState("default");
 
-  // Only offer the flip button when the device really has more than one camecra.
+  // Only offer the flip button when the device really has more than one camera.
   useEffect(() => {
     if (!localStream || activeCall?.mode !== "video") {
       setCanSwitchCamera(false);
@@ -669,8 +669,8 @@ function ChatDashboard({
     setAllMessages(previous =>
       previous.map(message =>
         message.conversation_id === id &&
-          message.to_user_id === user.id &&
-          message.status === "received"
+        message.to_user_id === user.id &&
+        message.status === "received"
           ? { ...message, status: "read" }
           : message
       )
@@ -680,7 +680,7 @@ function ChatDashboard({
       setMessages(previous =>
         previous.map(message =>
           message.to_user_id === user.id &&
-            message.status === "received"
+          message.status === "received"
             ? { ...message, status: "read" }
             : message
         )
@@ -795,7 +795,7 @@ function ChatDashboard({
         setAudioOutputDevices(outputs);
         if (activeCall?.mode === "audio" && selectedAudioOutput === "default") {
           const receiver = outputs.find(device =>
-            /earpiece/i.test(device.label)
+            /earpiece|receiver|handset|phone speaker/i.test(device.label)
           );
           if (receiver) setSelectedAudioOutput(receiver.deviceId);
         }
@@ -977,13 +977,8 @@ function ChatDashboard({
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        // Audio call-na video false (earpiece try pannum), Video call-na true
-       video: mode ==="video" ? { facingMode: "user" } : false,
+        audio: true,
+        video: mode === "video"
       });
       localStreamRef.current = stream;
       setLocalStream(stream);
@@ -1089,7 +1084,7 @@ function ChatDashboard({
       try {
         const next = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { exact: nextFacing } },
-          audio: true
+          audio: false
         });
         newTrack = next.getVideoTracks()[0];
       } catch {
@@ -1793,9 +1788,9 @@ function ChatDashboard({
       pinned: false,
       ...(replyingTo
         ? {
-          reply_to_message_id: replyingTo.message_id,
-          reply_to_text: replyingTo.text
-        }
+            reply_to_message_id: replyingTo.message_id,
+            reply_to_text: replyingTo.text
+          }
         : {})
     };
 
@@ -2015,8 +2010,9 @@ function ChatDashboard({
                 return (
                   <div
                     key={chat.id}
-                    className={`contact-item recent-contact-item ${selected?.user_id === chat.contact.user_id ? "contact-active" : ""
-                      }`}
+                    className={`contact-item recent-contact-item ${
+                      selected?.user_id === chat.contact.user_id ? "contact-active" : ""
+                    }`}
                   >
                     <button
                       type="button"
@@ -2080,8 +2076,9 @@ function ChatDashboard({
               {displayedContacts.map(contact => (
                 <button
                   key={contact.user_id}
-                  className={`contact-item ${selected?.user_id === contact.user_id ? "contact-active" : ""
-                    }`}
+                  className={`contact-item ${
+                    selected?.user_id === contact.user_id ? "contact-active" : ""
+                  }`}
                   onClick={() => openConversation(contact)}
                 >
                   <Avatar
@@ -2287,7 +2284,7 @@ function ChatDashboard({
                 const showDay =
                   !previous ||
                   new Date(previous.sent_at).toDateString() !==
-                  new Date(message.sent_at).toDateString();
+                    new Date(message.sent_at).toDateString();
                 const startsGroup =
                   showDay || previous.from_user_id !== message.from_user_id;
                 const isActiveSearchMatch =
@@ -2306,14 +2303,16 @@ function ChatDashboard({
 
                     <SwipeReply
                       id={`message-${message.message_id}`}
-                      className={`message-row ${mine ? "message-mine" : ""} ${isActiveSearchMatch ? "active-search-message" : ""
-                        } ${startsGroup ? "group-start" : ""}`}
+                      className={`message-row ${mine ? "message-mine" : ""} ${
+                        isActiveSearchMatch ? "active-search-message" : ""
+                      } ${startsGroup ? "group-start" : ""}`}
                       enabled={!message.is_deleted && editingMessageId !== message.message_id}
                       onReply={() => startReply(message)}
                     >
                       <div
-                        className={`message-bubble ${startsGroup ? "has-tail" : ""} ${message.is_deleted ? "message-deleted" : ""
-                          }`}
+                        className={`message-bubble ${startsGroup ? "has-tail" : ""} ${
+                          message.is_deleted ? "message-deleted" : ""
+                        }`}
                       >
                         {message.reply_to_message_id && !message.is_deleted && (
                           <button
@@ -2590,8 +2589,9 @@ function ChatDashboard({
       {/* ================= CALL SCREEN ================= */}
       {activeCall && (
         <div
-          className={`call-screen call-${activeCall.mode} call-phase-${activeCall.phase} ${showRemoteVideo ? "has-remote" : ""
-            }`}
+          className={`call-screen call-${activeCall.mode} call-phase-${activeCall.phase} ${
+            showRemoteVideo ? "has-remote" : ""
+          }`}
           role="dialog"
           aria-modal="true"
           aria-label="Call controls"
@@ -2631,8 +2631,9 @@ function ChatDashboard({
               autoPlay
               muted
               playsInline
-              className={`call-local-video ${!cameraEnabled ? "cam-off" : ""} ${facingMode === "environment" ? "cam-back" : ""
-                }`}
+              className={`call-local-video ${!cameraEnabled ? "cam-off" : ""} ${
+                facingMode === "environment" ? "cam-back" : ""
+              }`}
             />
           )}
 
@@ -2668,11 +2669,12 @@ function ChatDashboard({
               <>
                 <button
                   type="button"
-                  className={`call-btn ${audioOutputDevices.some(device =>
-                    /earpiece|receiver|handset/i.test(device.label) &&
-                    device.deviceId === selectedAudioOutput
-                  ) ? "call-btn-active" : ""
-                    }`}
+                  className={`call-btn ${
+                    audioOutputDevices.some(device =>
+                      /earpiece|receiver|handset/i.test(device.label) &&
+                      device.deviceId === selectedAudioOutput
+                    ) ? "call-btn-active" : ""
+                  }`}
                   onClick={toggleAudioOutput}
                   aria-label="Switch between phone receiver and speaker"
                   title="Switch audio output"
