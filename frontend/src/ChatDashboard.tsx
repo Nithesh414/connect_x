@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import "./ChatDashboard.css";
 
-const API = import.meta.env.VITE_API_URL || "https://connect-x-faci.onrender.com";
+const API = import.meta.env.VITE_API_URL ;
 const WS = API.replace(/^http/, "ws");
 
 type User = {
